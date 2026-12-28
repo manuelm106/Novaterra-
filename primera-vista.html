@@ -814,6 +814,13 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       refreshUI();
     }, () => { clearTimeout(loadTimer); setState('error'); });
   })();
+  // Un solo motor de sonido para toda la app. Se desbloquea con cualquier gesto que el navegador acepta para el audio
+  // (soltar el dedo, clic, tecla): en móviles, el inicio de un toque no basta.
+  window.PV_ctx = () => { if (!window.__pvCtx) window.__pvCtx = new (window.AudioContext || window.webkitAudioContext)(); return window.__pvCtx; };
+  const unlockAudio = () => {
+    try { const c = window.PV_ctx(); if (c.state !== 'running' || !window.PV_silentEl || window.PV_silentEl.paused) { if (window.PV_unlockAudio) window.PV_unlockAudio(c); else c.resume(); } } catch {}
+  };
+  ['pointerup', 'touchend', 'click', 'keydown'].forEach(t => document.addEventListener(t, unlockAudio, { capture: true, passive: true }));
   window.PV_renderBadge = renderBadge;
   renderBadge();
 })();
@@ -983,6 +990,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       const k = document.createElement('div'); k.className = 'wkey'; k.dataset.pc = SEMI[i]; k.dataset.midi = 60 + o * 12 + SEMI[i];
       k.innerHTML = `<span>${(settings.naming === 'solf' ? SOLF : LET)[i]}</span>`; k.setAttribute('role', 'button'); k.setAttribute('aria-label', SOLF[i]);
       k.onpointerdown = (e) => { e.preventDefault(); answer(SEMI[i], null, k); };
+      k.onpointerup = () => { try { const c = window.PV_ctx(); if (c.state !== 'running') window.PV_unlockAudio(c); } catch {} };
       pianoEl.appendChild(k);
     }
     for (let o = 0; o < octs; o++) BLACK.forEach(([w, s]) => {
@@ -990,6 +998,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
       const wIdx = o * 7 + w + 1; k.style.left = `calc(${(wIdx / whites) * 100}% - ${(0.62 / whites) * 50}%)`; k.style.width = `${(0.62 / whites) * 100}%`;
       k.setAttribute('role', 'button'); k.setAttribute('aria-label', 'Tecla negra');
       k.onpointerdown = (e) => { e.preventDefault(); answer(s, null, k); };
+      k.onpointerup = () => { try { const c = window.PV_ctx(); if (c.state !== 'running') window.PV_unlockAudio(c); } catch {} };
       pianoEl.appendChild(k);
     });
   }
@@ -1019,7 +1028,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
   function play(midi) {
     if (!settings.sound) return;
     try {
-      if (!ctx) { ctx = new (window.AudioContext || window.webkitAudioContext)(); window.PV_unlockAudio(ctx); }
+      ctx = window.PV_ctx(); if (ctx.state !== 'running') window.PV_unlockAudio(ctx);
       if (ctx.state === 'suspended') ctx.resume();
       if (window.PV_PIANO && window.PV_PIANO.play(ctx, ctx.currentTime + 0.01, midi, 1.4)) return;
       const f = 440 * Math.pow(2, (midi - 69) / 12), t = ctx.currentTime;
@@ -2006,7 +2015,7 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 
   // ================= Audio y reproducción =================
   let actx = null;
-  const audio = () => { if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)(); window.PV_unlockAudio(actx); return actx; };
+  const audio = () => { if (!actx) actx = window.PV_ctx(); window.PV_unlockAudio(actx); return actx; };
   const pb = { on: false, origin: 0, spt: 0, events: [], idx: 0, timer: null, raf: null, lit: [], lastLine: -1, wake: null, mute: false, starting: false };
   const now = () => (actx && actx.state === 'running' && !pb.mute) ? actx.currentTime : performance.now() / 1000;
   function click(time, accent) {
